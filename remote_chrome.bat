@@ -10,7 +10,7 @@ REM - Uses a per-user known_hosts file cleared each run (redeploy-safe).
 set "SERVER_IP=YOUR_SERVER_IP"
 set "SSH_USER=chrome"
 set "LOCAL_PORT=6901"
-set "WAIT_SECONDS=90"
+set "WAIT_SECONDS=10"
 :: ------------------------------------
 
 set "REMOTE_PORT=%LOCAL_PORT%"

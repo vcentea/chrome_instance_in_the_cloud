@@ -49,7 +49,26 @@ We provide a `remote_chrome.bat` script for one-click connection.
     *   Enter your SSH password (`CHANGE_ME_SSH_PASSWORD`) when prompted.
     *   The script will automatically open your default browser to `https://localhost:6901`.
 
-### 3. Connect (Mac / Linux / Manual)
+### 3. Connect (Mac / Linux)
+
+We provide a `remote_chrome.sh` script for one-click connection.
+
+1.  **Download `remote_chrome.sh`**.
+2.  **Make it executable**:
+    ```bash
+    chmod +x remote_chrome.sh
+    ```
+3.  **Edit the Script**:
+    *   Open `remote_chrome.sh` in a text editor.
+    *   Change `SERVER_IP="YOUR_SERVER_IP"` to your actual server IP address.
+4.  **Run**:
+    ```bash
+    ./remote_chrome.sh
+    ```
+    *   Enter your SSH password (`CHANGE_ME_SSH_PASSWORD`) when prompted.
+    *   The script will automatically open your default browser to `https://localhost:6901`.
+
+**Manual Connection** (without script):
 
 Open your terminal and run:
 

@@ -1,0 +1,113 @@
+#cloud-config
+package_update: true
+package_upgrade: false
+packages:
+  - docker.io
+  - ufw
+  - ca-certificates
+
+write_files:
+  # Force-install & pin the LinkedIn Gateway Chrome extension inside the container (optional: remove this file to not force anything)
+  - path: /opt/kasm/policies/extensions.json
+    permissions: "0644"
+    content: |
+      {
+        "ExtensionInstallForcelist": [
+          "dhfnemkiicglblkihhlaghjjpfbfeaeo;https://clients2.google.com/service/update2/crx"
+        ],
+        "ExtensionSettings": {
+          "dhfnemkiicglblkihhlaghjjpfbfeaeo": {
+            "installation_mode": "force_installed",
+            "toolbar_pin": "force_pinned",
+            "update_url": "https://clients2.google.com/service/update2/crx"
+          }
+        }
+      }
+
+  # Pre-seed an XDG autostart entry so Chrome is relaunched on session start (and after restarts)
+  - path: /opt/kasm/data/.config/autostart/chrome.desktop
+    permissions: "0644"
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name=Google Chrome
+      Exec=/usr/bin/google-chrome --no-first-run --disable-infobars --start-maximized
+      X-GNOME-Autostart-enabled=true
+
+  # Optional: suppress first-run nag for a clean experience (Chrome notices this file)
+  - path: /opt/kasm/data/.config/google-chrome/First Run
+    permissions: "0644"
+    content: ""
+
+  # Systemd unit using plain `docker run` (no compose). Binds Kasm to 127.0.0.1:6901 (HTTPS).
+  - path: /etc/systemd/system/kasm-chrome.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Kasm Chrome container (docker run)
+      After=network-online.target docker.service
+      Wants=network-online.target
+      Requires=docker.service
+
+      [Service]
+      Type=simple
+      Restart=always
+      RestartSec=5
+      StartLimitIntervalSec=0
+      TimeoutStartSec=300
+
+      # Ensure persistent profile dir exists & is owned by container user (uid:gid 1000:1000) every start
+      ExecStartPre=/usr/bin/install -d -o 1000 -g 1000 -m 0775 /opt/kasm/data
+      ExecStartPre=/usr/bin/chown -R 1000:1000 /opt/kasm/data
+
+      # Start clean, pull image, then run
+      ExecStartPre=-/usr/bin/docker rm -f kasm-chrome
+      ExecStartPre=/usr/bin/docker pull kasmweb/chrome:1.17.0
+
+      ExecStart=/usr/bin/docker run \
+        --name kasm-chrome \
+        --shm-size=2g \
+        --security-opt seccomp=unconfined \
+        -e TZ=Europe/Luxembourg \
+        -e VNC_PW=CHANGE_ME_PASSWORD \
+        -e LAUNCH_URL=https://www.linkedin.com/login \
+        -v /opt/kasm/data:/home/kasm-user \
+        -v /opt/kasm/policies:/etc/opt/chrome/policies/managed:ro \
+        -p 127.0.0.1:6901:6901 \
+        --restart=unless-stopped \
+        kasmweb/chrome:1.17.0
+
+      ExecStop=/usr/bin/docker stop -t 10 kasm-chrome
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  # Prepare dirs now and set ownership before first container start
+  - mkdir -p /opt/kasm/data/.config/autostart /opt/kasm/policies /opt/kasm/data/.config/google-chrome
+  - chown -R 1000:1000 /opt/kasm/data
+
+  # Enable Docker and the Kasm service
+  - systemctl enable --now docker
+  - systemctl daemon-reload
+  - systemctl enable --now kasm-chrome
+
+  # Optional SSH user for tunneling from your laptop
+  # CHANGE 'CHANGE_ME_SSH_PASSWORD' below to your desired SSH password
+  - useradd -m -s /bin/bash -G sudo,docker chrome
+  - bash -lc 'echo "chrome:CHANGE_ME_SSH_PASSWORD" | chpasswd'
+
+  # Firewall: only SSH open; Kasm stays bound to 127.0.0.1
+  - ufw allow OpenSSH
+  - bash -lc 'yes | ufw enable'
+
+final_message: |
+  === Remote Chrome (Docker/Kasm) ready ===
+  1) From your machine (keep the window open):
+     ssh -N -T -L 6901:127.0.0.1:6901 chrome@<SERVER_IP>   (password: CHANGE_ME_SSH_PASSWORD)
+  2) Open (note HTTPS):
+     https://localhost:6901
+     Username: kasm_user
+     Password: CHANGE_ME_PASSWORD
+  Chrome profiles & data persist in /opt/kasm/data. Closing Chrome won't lock you out: the desktop remains, and Chrome autostarts on each session.
+
